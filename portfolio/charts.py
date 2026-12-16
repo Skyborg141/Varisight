@@ -1,15 +1,10 @@
-"""Matplotlib figures. Every function returns a Figure, so the same chart works
-in Streamlit (st.pyplot) and in the static Vercel export (fig.savefig)."""
+"""Interactive Plotly figures: hover tooltips, zoom, clickable legends, range buttons.
+Each function returns a plotly Figure, drawn in the active light/dark theme."""
 from __future__ import annotations
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import matplotlib.ticker as mtick
 import numpy as np
 import pandas as pd
-from matplotlib.colors import LinearSegmentedColormap
+import plotly.graph_objects as go
 
 # Colour-blind-checked categorical order (fixed: colour follows the ticker, never its rank).
 # Each mode has its own validated steps - dark is not an automatic inversion of light.
@@ -17,212 +12,197 @@ THEMES = {
     "light": {
         "series": ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
         "surface": "#ffffff", "ink": "#191919", "muted": "#8c8c8c", "text_2": "#666666",
-        "grid": "#e8e8e8", "alert": "#b8292a", "dd_alpha": 0.14,
+        "grid": "#e8e8e8", "alert": "#b8292a", "fill": "rgba(25,25,25,0.12)", "button": "#f0f0ee",
         "diverging": ["#0f4a96", "#519ced", "#efefef", "#f08a8a", "#b8292a"],
     },
     "dark": {
         "series": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
         "surface": "#191919", "ink": "#efefef", "muted": "#8f8f8f", "text_2": "#9c9c9c",
-        "grid": "#333333", "alert": "#eb6263", "dd_alpha": 0.18,
+        "grid": "#333333", "alert": "#eb6263", "fill": "rgba(239,239,239,0.14)", "button": "#2a2a2a",
         "diverging": ["#4f9ff5", "#1d5aa6", "#383838", "#a33536", "#f07273"],
     },
 }
-
-T: dict = {}
-SERIES = INK = MUTED = TEXT_2 = GRID = SURFACE = None
-DIVERGING = None
+FONT = "Source Sans Pro, Segoe UI, system-ui, sans-serif"
+T: dict = THEMES["light"]
 
 
 def set_theme(mode: str = "light") -> None:
-    """Switch every chart drawn after this call to the 'light' or 'dark' palette."""
-    global T, SERIES, INK, MUTED, TEXT_2, GRID, SURFACE, DIVERGING
+    global T
     T = THEMES[mode]
-    SERIES, INK, MUTED, TEXT_2, GRID, SURFACE = (
-        T["series"], T["ink"], T["muted"], T["text_2"], T["grid"], T["surface"])
-    DIVERGING = LinearSegmentedColormap.from_list("div", T["diverging"])
-    plt.rcParams.update({
-        "figure.facecolor": SURFACE,
-        "axes.facecolor": SURFACE,
-        "savefig.facecolor": SURFACE,
-        "axes.edgecolor": GRID,
-        "axes.labelcolor": TEXT_2,
-        "axes.titlecolor": INK,
-        "axes.titlesize": 13,
-        "axes.titleweight": "bold",
-        "axes.titlelocation": "left",
-        "axes.titlepad": 12,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.grid": True,
-        "axes.grid.axis": "y",
-        "grid.color": GRID,
-        "grid.linewidth": 0.8,
-        "xtick.color": TEXT_2,
-        "ytick.color": TEXT_2,
-        "xtick.labelsize": 9,
-        "ytick.labelsize": 9,
-        "legend.frameon": False,
-        "legend.fontsize": 9,
-        "legend.labelcolor": INK,
-        "text.color": INK,
-        "font.family": "DejaVu Sans",
-    })
-
-
-def cell_text(value: float, limit: float) -> str:
-    """Readable label colour for a heatmap cell."""
-    if T is THEMES["dark"]:
-        return "#ffffff"
-    return "#ffffff" if abs(value) > limit * 0.6 else INK
-
-
-set_theme("light")
 
 
 def color_map(tickers: list[str]) -> dict[str, str]:
-    return {t: SERIES[i % len(SERIES)] for i, t in enumerate(tickers)}
+    return {t: T["series"][i % len(T["series"])] for i, t in enumerate(tickers)}
 
 
-def _pct(ax, axis="y", decimals=0):
-    fmt = mtick.PercentFormatter(1.0, decimals=decimals)
-    (ax.yaxis if axis == "y" else ax.xaxis).set_major_formatter(fmt)
+def _colorscale(colors: list[str]):
+    return [[i / (len(colors) - 1), c] for i, c in enumerate(colors)]
 
 
-def _legend_top(ax, ncol):
-    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=ncol,
-              handlelength=1.6, columnspacing=1.2, borderaxespad=0.2)
+def _style(fig: go.Figure, title: str, height: int, legend: bool = True,
+           hovermode: str = "x unified") -> go.Figure:
+    fig.update_layout(
+        height=height,
+        paper_bgcolor=T["surface"], plot_bgcolor=T["surface"],
+        font=dict(family=FONT, color=T["ink"], size=13),
+        title=dict(text=f"<b>{title}</b>", x=0, xanchor="left", y=0.98, yanchor="top",
+                   font=dict(size=17, color=T["ink"])),
+        margin=dict(l=10, r=10, t=88 if legend else 56, b=10),
+        hovermode=hovermode,
+        hoverlabel=dict(bgcolor=T["surface"], bordercolor=T["grid"],
+                        font=dict(color=T["ink"], family=FONT, size=13)),
+        legend=dict(orientation="h", x=0, xanchor="left", y=1.0, yanchor="bottom",
+                    bgcolor="rgba(0,0,0,0)", font=dict(color=T["ink"]),
+                    itemclick="toggle", itemdoubleclick="toggleothers"),
+        showlegend=legend,
+        dragmode="zoom",
+    )
+    fig.update_xaxes(showgrid=False, linecolor=T["grid"], tickfont=dict(color=T["text_2"]),
+                     zeroline=False, automargin=True, showspikes=True, spikecolor=T["muted"], spikethickness=1,
+                     spikedash="dot", spikemode="across")
+    fig.update_yaxes(gridcolor=T["grid"], linecolor=T["grid"], tickfont=dict(color=T["text_2"]),
+                     zeroline=False, automargin=True, title_font=dict(color=T["text_2"]))
+    return fig
 
 
+def _range_buttons(fig: go.Figure) -> None:
+    fig.update_xaxes(rangeselector=dict(
+        buttons=[dict(count=1, label="1M", step="month", stepmode="backward"),
+                 dict(count=6, label="6M", step="month", stepmode="backward"),
+                 dict(count=1, label="YTD", step="year", stepmode="todate"),
+                 dict(count=1, label="1Y", step="year", stepmode="backward"),
+                 dict(count=3, label="3Y", step="year", stepmode="backward"),
+                 dict(step="all", label="All")],
+        x=1, xanchor="right", y=1.0, yanchor="bottom",
+        bgcolor=T["button"], activecolor=T["series"][0],
+        font=dict(color=T["ink"], size=12), bordercolor=T["grid"], borderwidth=1,
+    ))
+
+
+def watermark(fig: go.Figure, text: str) -> None:
+    """Append a warning to the chart title (kept clear of the toolbar)."""
+    title = fig.layout.title.text or ""
+    fig.update_layout(title_text=f'{title}   <span style="font-size:12px;color:{T["alert"]}"><b>{text}</b></span>')
+
+
+# ---------------------------------------------------------------- charts
 def growth_chart(asset_growth: pd.DataFrame, port_growth: pd.Series,
-                 bench_growth: pd.Series | None, colors: dict[str, str]):
-    fig, ax = plt.subplots(figsize=(10, 4.4))
+                 bench_growth: pd.Series | None, colors: dict[str, str]) -> go.Figure:
+    fig = go.Figure()
     for t in asset_growth.columns:
-        ax.plot(asset_growth.index, asset_growth[t], lw=1.4, color=colors[t], label=t, alpha=0.9)
+        fig.add_scatter(x=asset_growth.index, y=asset_growth[t], name=t, mode="lines",
+                        line=dict(color=colors[t], width=1.6),
+                        hovertemplate="%{y:$,.2f}")
     if bench_growth is not None:
-        ax.plot(bench_growth.index, bench_growth, lw=1.8, color=MUTED, ls="--", label=bench_growth.name)
-    ax.plot(port_growth.index, port_growth, lw=2.6, color=INK, label="Portfolio")
-    ax.axhline(1, color=TEXT_2, lw=0.8)
-    ax.yaxis.set_major_formatter(mtick.FuncFormatter(lambda v, _: f"${v:,.2f}"))
-    ax.set_title("Growth of $1", pad=30)
-    _legend_top(ax, ncol=min(len(asset_growth.columns) + 2, 10))
-    fig.tight_layout()
+        fig.add_scatter(x=bench_growth.index, y=bench_growth, name=str(bench_growth.name), mode="lines",
+                        line=dict(color=T["muted"], width=2, dash="dash"), hovertemplate="%{y:$,.2f}")
+    fig.add_scatter(x=port_growth.index, y=port_growth, name="Portfolio", mode="lines",
+                    line=dict(color=T["ink"], width=3.2), hovertemplate="<b>%{y:$,.2f}</b>")
+    fig.add_hline(y=1, line=dict(color=T["text_2"], width=1))
+    _style(fig, "Growth of $1", 500)
+    fig.update_yaxes(tickprefix="$", tickformat=",.2f")
+    fig.update_xaxes(hoverformat="%d %b %Y")
+    _range_buttons(fig)
     return fig
 
 
-def drawdown_chart(port_dd: pd.Series, bench_dd: pd.Series | None):
-    fig, ax = plt.subplots(figsize=(10, 3.6))
-    ax.fill_between(port_dd.index, port_dd, 0, color=INK, alpha=T["dd_alpha"], lw=0)
-    ax.plot(port_dd.index, port_dd, color=INK, lw=1.6, label="Portfolio")
+def drawdown_chart(port_dd: pd.Series, bench_dd: pd.Series | None) -> go.Figure:
+    fig = go.Figure()
     if bench_dd is not None:
-        ax.plot(bench_dd.index, bench_dd, color=MUTED, lw=1.4, ls="--", label=bench_dd.name)
+        fig.add_scatter(x=bench_dd.index, y=bench_dd, name=str(bench_dd.name), mode="lines",
+                        line=dict(color=T["muted"], width=1.6, dash="dash"), hovertemplate="%{y:.1%}")
+    fig.add_scatter(x=port_dd.index, y=port_dd, name="Portfolio", mode="lines", fill="tozeroy",
+                    fillcolor=T["fill"], line=dict(color=T["ink"], width=1.8),
+                    hovertemplate="<b>%{y:.1%}</b>")
     trough = port_dd.idxmin()
-    ax.scatter([trough], [port_dd.min()], s=40, color=INK, zorder=5,
-               edgecolor=SURFACE, linewidth=1.5)
-    ax.annotate(f"Max drawdown {port_dd.min():.1%}\n{trough:%d %b %Y}",
-                xy=(trough, port_dd.min()), xytext=(10, -4), textcoords="offset points",
-                fontsize=9, color=INK, va="top")
-    ax.axhline(0, color=TEXT_2, lw=0.8)
-    _pct(ax)
-    ax.set_ylim(port_dd.min() * 1.25 if bench_dd is None else min(port_dd.min(), bench_dd.min()) * 1.25, 0.02)
-    ax.set_title("Drawdown from peak", pad=30)
-    _legend_top(ax, ncol=2)
-    fig.tight_layout()
+    fig.add_scatter(x=[trough], y=[port_dd.min()], mode="markers", showlegend=False, hoverinfo="skip",
+                    marker=dict(size=11, color=T["ink"], line=dict(color=T["surface"], width=2)))
+    fig.add_annotation(x=trough, y=port_dd.min(), text=f"Max drawdown {port_dd.min():.1%}<br>{trough:%d %b %Y}",
+                       showarrow=False, xanchor="left", yanchor="top", xshift=10,
+                       font=dict(color=T["ink"], size=12), align="left")
+    _style(fig, "Drawdown from peak", 380)
+    fig.update_yaxes(tickformat=".0%")
+    fig.update_xaxes(hoverformat="%d %b %Y")
+    _range_buttons(fig)
     return fig
 
 
-def correlation_heatmap(corr: pd.DataFrame):
-    k = len(corr)
-    size = max(4.2, 0.62 * k + 2)
-    fig, ax = plt.subplots(figsize=(size + 1, size))
-    im = ax.imshow(corr.values, cmap=DIVERGING, vmin=-1, vmax=1)
-    ax.set_xticks(range(k), corr.columns, rotation=45, ha="right")
-    ax.set_yticks(range(k), corr.index)
-    ax.grid(False)
-    for s in ax.spines.values():
-        s.set_visible(False)
-    ax.set_xticks(np.arange(-.5, k, 1), minor=True)
-    ax.set_yticks(np.arange(-.5, k, 1), minor=True)
-    ax.grid(which="minor", color=SURFACE, linewidth=2)
-    ax.tick_params(which="both", length=0)
-    for i in range(k):
-        for j in range(k):
-            v = corr.values[i, j]
-            ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=9,
-                    color=cell_text(v, 1.0))
-    cb = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
-    cb.outline.set_visible(False)
-    cb.ax.tick_params(labelsize=8, colors=TEXT_2, length=0)
-    ax.set_title("Correlation of daily returns")
-    fig.tight_layout()
+def rolling_vol_chart(port_vol: pd.Series, bench_vol: pd.Series | None, window: int) -> go.Figure:
+    fig = go.Figure()
+    if bench_vol is not None:
+        fig.add_scatter(x=bench_vol.index, y=bench_vol, name=str(bench_vol.name), mode="lines",
+                        line=dict(color=T["muted"], width=1.6, dash="dash"), hovertemplate="%{y:.1%}")
+    fig.add_scatter(x=port_vol.index, y=port_vol, name="Portfolio", mode="lines",
+                    line=dict(color=T["ink"], width=2.2), hovertemplate="<b>%{y:.1%}</b>")
+    _style(fig, f"Rolling {window}-day volatility (annualised)", 360)
+    fig.update_yaxes(tickformat=".0%", rangemode="tozero")
+    fig.update_xaxes(hoverformat="%d %b %Y")
+    _range_buttons(fig)
     return fig
 
 
 def risk_return_scatter(stats: pd.DataFrame, assets: list[str], colors: dict[str, str],
-                        bench_label: str | None):
-    fig, ax = plt.subplots(figsize=(10, 4.8))
-    ax.grid(True, axis="both")
+                        bench_label: str | None) -> go.Figure:
+    fig = go.Figure()
 
-    def point(name, color, size, label):
-        x, y = stats.loc[name, "Volatility"], stats.loc[name, "CAGR"]
-        ax.scatter(x, y, s=size, color=color, edgecolor=SURFACE, linewidth=2, zorder=4)
-        ax.annotate(label, (x, y), xytext=(8, 6), textcoords="offset points",
-                    fontsize=9.5, color=INK, weight="bold" if label == "Portfolio" else "normal")
+    def point(name, color, size, label, bold=False):
+        r = stats.loc[name]
+        fig.add_scatter(
+            x=[r["Volatility"]], y=[r["CAGR"]], name=label, mode="markers+text",
+            text=[f"<b>{label}</b>" if bold else label], textposition="top right",
+            textfont=dict(color=T["ink"], size=13),
+            marker=dict(size=size, color=color, line=dict(color=T["surface"], width=2)),
+            customdata=[[r["Sharpe"], r["Max drawdown"]]],
+            hovertemplate=(f"<b>{label}</b><br>Return (CAGR) %{{y:.1%}}<br>Volatility %{{x:.1%}}"
+                           "<br>Sharpe %{customdata[0]:.2f}<br>Max drawdown %{customdata[1]:.1%}<extra></extra>"),
+        )
 
     for t in assets:
-        point(t, colors[t], 90, t)
+        point(t, colors[t], 15, t)
     if bench_label:
-        point(bench_label, MUTED, 90, bench_label.replace(" (benchmark)", ""))
-    point("Portfolio", INK, 170, "Portfolio")
+        point(bench_label, T["muted"], 15, bench_label.replace(" (benchmark)", ""))
+    point("Portfolio", T["ink"], 22, "Portfolio", bold=True)
 
-    ax.axhline(0, color=TEXT_2, lw=0.8)
-    _pct(ax, "x")
-    _pct(ax, "y")
-    ax.set_xlabel("Annualised volatility (risk)")
-    ax.set_ylabel("Annualised return (CAGR)")
-    ax.set_xlim(left=0)
-    ax.set_title("Risk vs return")
-    fig.tight_layout()
+    fig.add_hline(y=0, line=dict(color=T["text_2"], width=1))
+    _style(fig, "Risk vs return", 480, legend=False, hovermode="closest")
+    fig.update_xaxes(title="Annualised volatility (risk)", tickformat=".0%", showgrid=True,
+                     gridcolor=T["grid"], rangemode="tozero", showspikes=False)
+    fig.update_yaxes(title="Annualised return (CAGR)", tickformat=".0%")
     return fig
 
 
-def rolling_vol_chart(port_vol: pd.Series, bench_vol: pd.Series | None, window: int):
-    fig, ax = plt.subplots(figsize=(10, 3.6))
-    ax.plot(port_vol.index, port_vol, color=INK, lw=2, label="Portfolio")
-    if bench_vol is not None:
-        ax.plot(bench_vol.index, bench_vol, color=MUTED, lw=1.5, ls="--", label=bench_vol.name)
-    _pct(ax)
-    ax.set_ylim(bottom=0)
-    ax.set_title(f"Rolling {window}-day volatility (annualised)", pad=30)
-    _legend_top(ax, ncol=2)
-    fig.tight_layout()
+def correlation_heatmap(corr: pd.DataFrame) -> go.Figure:
+    k = len(corr)
+    fig = go.Figure(go.Heatmap(
+        z=corr.values, x=list(corr.columns), y=list(corr.index), zmin=-1, zmax=1,
+        colorscale=_colorscale(T["diverging"]), xgap=2, ygap=2,
+        texttemplate="%{z:.2f}", textfont=dict(size=13),
+        hovertemplate="<b>%{y} × %{x}</b><br>Correlation %{z:.2f}<extra></extra>",
+        colorbar=dict(thickness=12, outlinewidth=0, tickfont=dict(color=T["text_2"]), len=0.9),
+    ))
+    _style(fig, "Correlation of daily returns", max(380, 60 * k + 120), legend=False, hovermode="closest")
+    fig.update_xaxes(showspikes=False, side="bottom")
+    fig.update_yaxes(autorange="reversed", showgrid=False, showspikes=False)
     return fig
 
 
-def monthly_returns_heatmap(port_returns: pd.Series):
+def monthly_returns_heatmap(port_returns: pd.Series) -> go.Figure:
     monthly = (1 + port_returns).resample("ME").prod() - 1
     table = monthly.to_frame("r")
     table["Year"], table["Month"] = table.index.year, table.index.month
     grid = table.pivot(index="Year", columns="Month", values="r").reindex(columns=range(1, 13))
-    lim = max(0.05, np.nanmax(np.abs(grid.values)))
-
-    fig, ax = plt.subplots(figsize=(10, 0.55 * len(grid) + 1.4))
-    ax.imshow(grid.values, cmap=DIVERGING.reversed(), vmin=-lim, vmax=lim, aspect="auto")
+    lim = float(max(0.05, np.nanmax(np.abs(grid.values))))
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    ax.set_xticks(range(12), months)
-    ax.set_yticks(range(len(grid)), grid.index)
-    ax.grid(False)
-    for s in ax.spines.values():
-        s.set_visible(False)
-    ax.set_xticks(np.arange(-.5, 12, 1), minor=True)
-    ax.set_yticks(np.arange(-.5, len(grid), 1), minor=True)
-    ax.grid(which="minor", color=SURFACE, linewidth=2)
-    ax.tick_params(which="both", length=0)
-    for i in range(grid.shape[0]):
-        for j in range(12):
-            v = grid.values[i, j]
-            if not np.isnan(v):
-                ax.text(j, i, f"{v:+.1%}", ha="center", va="center", fontsize=8.5,
-                        color=cell_text(v, lim))
-    ax.set_title("Portfolio monthly returns  (blue = gain, red = loss)")
-    fig.tight_layout()
+
+    fig = go.Figure(go.Heatmap(
+        z=grid.values, x=months, y=[str(y) for y in grid.index], zmin=-lim, zmax=lim, zmid=0,
+        colorscale=_colorscale(T["diverging"][::-1]), xgap=2, ygap=2,
+        texttemplate="%{z:+.1%}", textfont=dict(size=12), hoverongaps=False,
+        hovertemplate="<b>%{x} %{y}</b><br>Return %{z:+.2%}<extra></extra>",
+        colorbar=dict(thickness=12, outlinewidth=0, tickformat=".0%", tickfont=dict(color=T["text_2"])),
+    ))
+    _style(fig, "Portfolio monthly returns  (blue = gain, red = loss)",
+           max(260, 46 * len(grid) + 110), legend=False, hovermode="closest")
+    fig.update_xaxes(showspikes=False)
+    fig.update_yaxes(autorange="reversed", showgrid=False, showspikes=False, type="category")
     return fig

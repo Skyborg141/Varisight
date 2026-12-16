@@ -65,10 +65,9 @@ def figures(res: Result, window: int = 63, simulated: bool = False, theme: str =
                                             window),
         "monthly": ch.monthly_returns_heatmap(res.port_returns),
     }
-    if simulated:  # the label travels with every exported image
+    if simulated:  # the label travels with every chart
         for f in figs.values():
-            f.text(0.99, 0.985, "SIMULATED DATA - not real prices", ha="right", va="top",
-                   fontsize=9, color=ch.T["alert"], weight="bold")
+            ch.watermark(f, "SIMULATED DATA - not real prices")
     return figs
 
 

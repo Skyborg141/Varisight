@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import datetime as dt
 
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
@@ -136,9 +135,14 @@ st.markdown(kpi_cards([
 figs = pipeline.figures(res, window, simulated, theme=mode)
 
 
+PLOT_CONFIG = {"displaylogo": False, "scrollZoom": False,
+               "modeBarButtonsToRemove": ["lasso2d", "select2d"],
+               "toImageButtonOptions": {"format": "png", "scale": 2, "filename": "varisight"}}
+
+
 def show(fig):
-    st.pyplot(fig, width="stretch")
-    plt.close(fig)
+    # theme=None keeps our own light/dark palette instead of Streamlit's
+    st.plotly_chart(fig, width="stretch", theme=None, config=PLOT_CONFIG)
 
 
 # ---------------- Tabs ----------------

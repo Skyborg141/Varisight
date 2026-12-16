@@ -4,7 +4,7 @@
 
 Pick a handful of stocks, set the weights, and get the analysis a finance team expects on one page: **returns, volatility, correlations, drawdowns and risk vs return**, measured against a benchmark.
 
-**Live app:** `https://varisight.streamlit.app` · **Static report:** `https://varisight.vercel.app`
+**Live app:** [varisight.streamlit.app](https://varisight.streamlit.app)
 
 <!-- After deploying, take a screenshot and add it here: ![Dashboard](docs/screenshot.png) -->
 
@@ -18,10 +18,11 @@ Pick a handful of stocks, set the weights, and get the analysis a finance team e
 | Correlation | Daily-return correlation matrix, plus the most and least correlated pairs |
 | Risk vs return | Scatter showing where the portfolio sits relative to its holdings |
 | Controls | Any Yahoo tickers (up to 8), equal or custom weights, daily rebalancing or buy-and-hold, risk-free rate, rolling window, date range |
-| Appearance | Light / Dark switch: charts are redrawn with a separate dark palette (not inverted), and the static page remembers the choice |
+| Interactivity | Hover tooltips on every chart, zoom and pan, 1M/6M/YTD/1Y/3Y/All range buttons, click a legend item to hide it (double-click to isolate), PNG download per chart |
+| Appearance | Light / Dark switch: charts are redrawn with a separate dark palette (not inverted) |
 | Export | Metrics table, raw prices and a CSV download |
 
-**Stack:** Python · pandas · NumPy · Matplotlib · yfinance · Streamlit
+**Stack:** Python · pandas · NumPy · Plotly · yfinance · Streamlit
 
 ## Project structure
 
@@ -29,11 +30,10 @@ Pick a handful of stocks, set the weights, and get the analysis a finance team e
 portfolio/
   data.py        # yfinance loader (+ seeded simulator for offline demos)
   analytics.py   # returns, CAGR, vol, Sharpe, Sortino, drawdown, VaR, beta (pandas/NumPy)
-  charts.py      # Matplotlib figures (colour-blind-checked palette)
-  pipeline.py    # prices -> metrics + figures, shared by both front-ends
+  charts.py      # interactive Plotly charts (colour-blind-checked palette)
+  pipeline.py    # prices -> metrics + figures
   appearance.py  # light/dark styling for the Streamlit app
 app.py           # Streamlit dashboard (interactive)
-build_static.py  # renders the same dashboard to site/index.html (for Vercel)
 ```
 
 ## Run locally
@@ -56,35 +56,12 @@ streamlit run app.py
 - **VaR 95% (1d):** the 5th percentile of daily returns (historical)
 - **Beta:** `cov(portfolio, benchmark) / var(benchmark)`
 
-## Deploy
+## Deploy (Streamlit Community Cloud, free)
 
-### 1. Streamlit Community Cloud: the interactive app (free)
-
-1. Push this folder to a public GitHub repo, for example `Skyborg141/varisight`.
+1. Push this folder to a public GitHub repo.
 2. Go to **share.streamlit.io**, sign in with GitHub and click **Create app**.
-3. Pick the repo and branch, set the main file to `app.py`, and optionally choose a custom subdomain.
+3. Pick the repo and branch, set the main file to `app.py`, and choose a custom subdomain.
 4. Deploy. It installs `requirements.txt` and gives you a `*.streamlit.app` URL.
-
-### 2. Vercel: a static report page
-
-Vercel can't host a Streamlit server, because Streamlit needs a long-running Python process and websockets. Instead, `build_static.py` renders the same charts and metrics into a static `site/` folder, which Vercel serves very fast.
-
-**Quick (one-off):**
-```bash
-python build_static.py --app-url https://<your-app>.streamlit.app
-npx vercel deploy site --prod
-```
-
-**Auto-refresh every weekday (GitHub Actions):**
-1. Run `npx vercel link` once locally, then open `.vercel/project.json` to find the `orgId` and `projectId`.
-2. Create a token at vercel.com → Account Settings → Tokens.
-3. In the GitHub repo, go to Settings → Secrets and variables → Actions and add the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. Optionally add the variable `STREAMLIT_APP_URL`.
-4. The `.github/workflows/deploy-vercel.yml` workflow rebuilds with fresh prices on every push and every weekday, then deploys.
-
-Customise the static portfolio:
-```bash
-python build_static.py --tickers AAPL MSFT NVDA GOOGL --weights 40 30 20 10 --benchmark QQQ --years 3
-```
 
 ## Notes
 
